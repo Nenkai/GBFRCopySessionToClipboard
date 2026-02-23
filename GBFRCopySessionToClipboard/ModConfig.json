@@ -1,0 +1,58 @@
+{
+  "ModId": "gbfr.qol.copysessiontoclipboard",
+  "ModName": "Auto-copy Session Id to Clipboard",
+  "ModAuthor": "Nenkai",
+  "ModVersion": "1.0.0",
+  "ModDescription": "Auto-copy session id to clipboard on reveal in session settings.",
+  "ModDll": "GBFRCopySessionToClipboard.dll",
+  "ModIcon": "Preview.png",
+  "ModR2RManagedDll32": "x86/GBFRCopySessionToClipboard.dll",
+  "ModR2RManagedDll64": "x64/GBFRCopySessionToClipboard.dll",
+  "ModNativeDll32": "",
+  "ModNativeDll64": "",
+  "Tags": [],
+  "CanUnload": false,
+  "HasExports": false,
+  "IsLibrary": false,
+  "ReleaseMetadataFileName": "GBFRCopySessionToClipboard.ReleaseMetadata.json",
+  "PluginData": {
+    "GitHubDependencies": {
+      "IdToConfigMap": {
+        "gbfr.qol.copysessiontoclipboard": {
+          "Config": {
+            "UserName": "Nenkai",
+            "RepositoryName": "GBFRCopySessionToClipboard",
+            "UseReleaseTag": true,
+            "AssetFileName": "Mod.zip"
+          },
+          "ReleaseMetadataName": "GBFRCopySessionToClipboard.ReleaseMetadata.json"
+        },
+        "reloaded.sharedlib.hooks": {
+          "Config": {
+            "UserName": "Sewer56",
+            "RepositoryName": "Reloaded.SharedLib.Hooks.ReloadedII",
+            "UseReleaseTag": true,
+            "AssetFileName": "reloaded.sharedlib.hooks.zip"
+          },
+          "ReleaseMetadataName": "Sewer56.Update.ReleaseMetadata.json"
+        }
+      }
+    },
+    "GitHubRelease": {
+      "UserName": "Nenkai",
+      "RepositoryName": "GBFRCopySessionToClipboard",
+      "UseReleaseTag": true,
+      "AssetFileName": "Mod.zip"
+    }
+  },
+  "IsUniversalMod": false,
+  "ModDependencies": [
+    "Reloaded.Memory.SigScan.ReloadedII",
+    "reloaded.sharedlib.hooks"
+  ],
+  "OptionalDependencies": [],
+  "SupportedAppId": [
+    "granblue_fantasy_relink.exe"
+  ],
+  "ProjectUrl": ""
+}
