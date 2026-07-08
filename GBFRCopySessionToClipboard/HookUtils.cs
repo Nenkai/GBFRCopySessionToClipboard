@@ -8,17 +8,9 @@ namespace GBFRCopySessionToClipboard;
 
 public static class HookUtils
 {
-    public const string PushCallerRegistersX64 = """
-    push rcx
-    push rdx
-    push r8
-    push r9
-    """;
+    public const string PushCallerRegistersX64 = "push rcx\npush rdx\npush r8\npush r9";
+    public const string PopCallerRegistersX64 = "pop r9\npop r8\npop rdx\npop rcx";
 
-    public const string PopCallerRegistersX64 = """
-    pop r9
-    pop r8
-    pop rdx
-    pop rcx
-    """;
+
+    public static unsafe nint GetAbsoluteAddressFromRelative(nint relAddress) => *(int*)relAddress + relAddress + 4;
 }

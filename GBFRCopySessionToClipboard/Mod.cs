@@ -5,13 +5,15 @@ using Reloaded.Mod.Interfaces;
 using Reloaded.Memory.Interfaces;
 using Reloaded.Hooks.Definitions;
 using Reloaded.Hooks.Definitions.Enums;
-using Reloaded.Memory.SigScan.ReloadedII.Interfaces;
 
-using RyoTune.Reloaded;
+using NenTools.Reloaded.ScanManager.Interfaces;
 
 using TextCopy;
 
+using gbfrelink.utility.manager.Interfaces;
+
 using GBFRCopySessionToClipboard.Template;
+using GBFRCopySessionToClipboard.Toasts;
 
 
 #if DEBUG
@@ -56,24 +58,13 @@ public unsafe class Mod : ModBase // <= Do not Remove.
     /// </summary>
     private readonly IModConfig _modConfig;
 
-    public unsafe delegate void /*ui::component::*/Text__SetText(nint a1, GameString* str, uint unkHash, int unk);
-    public static Text__SetText WRAPPER_Text__SetText;
-
-    public delegate void /*ui::component::*/Text__SetTextArgument(nint @this, uint argumentIndex, nint textPtr);
-    public static Text__SetTextArgument WRAPPER_Text__SetTextArgument;
-
-    public delegate void UnkComponentSetImage(nint @this, uint unk, uint index, byte a4);
-    public static UnkComponentSetImage WRAPPER_UnkComponentSetImage;
-
     private delegate void SetSessionIdTextComponent(nint @this, GameString* str, uint unkHash, int a4);
-    private IAsmHook ASMHOOK_SetSessionIdToTextComponent;
-    private IReverseWrapper<SetSessionIdTextComponent> RW_SetSessionIdTextComponent;
+    private static IAsmHook ASMHOOK_SetSessionIdToTextComponent;
+    private static IReverseWrapper<SetSessionIdTextComponent> RW_SetSessionIdTextComponent;
 
-    private readonly ToastMessageType CopiedToClipboard_MessageId;
+    private readonly ToastMessageType _toastCopiedToClipboard;
 
     private ToastSystem _toastSystem;
-    public static nint UpdateCounterPointer;
-    public static nint UnkUiPointerAccess;
 
     public Mod(ModContext context)
     {
@@ -88,45 +79,68 @@ public unsafe class Mod : ModBase // <= Do not Remove.
         // Attaches debugger in debug mode; ignored in release.
         Debugger.Launch();
 #endif
-        Project.Initialize(_modConfig, _modLoader, _logger);
 
-        _toastSystem = new();
-        _toastSystem.SetupHooks();
-        CopiedToClipboard_MessageId = _toastSystem.Register("Session ID copied to clipboard.");
-
-        WeakReference<IStartupScanner> startupScanner = _modLoader.GetController<IStartupScanner>();
-        if (!startupScanner.TryGetTarget(out IStartupScanner? target))
+        if (_hooks is null)
         {
-            _logger.WriteLine($"[{_modConfig.ModId}] Unable to get IStartupScanner?");
+            _logger.WriteLine($"[{_modConfig.ModId}] ERROR: IReloadedHooks is null?", Color.Red);
             return;
         }
 
-        Project.Scans.AddScan("UnkUiPointerAccess", (addr) =>
-            UnkUiPointerAccess = (nint)(addr + (*(int*)(addr + 3)) + 7)); // mov     cs:g_qword_7FF720A907E8, rax
-        Project.Scans.AddScan("UpdateCounterPointerWrite", (addr) =>
-            UpdateCounterPointer = (nint)(addr + (*(int*)(addr + 4)) + 8)); // lock inc cs:g_UpdateNumber
+        WeakReference<IScanManager> scanManagerRef = _modLoader.GetController<IScanManager>();
+        if (!scanManagerRef.TryGetTarget(out IScanManager? scanManager))
+        {
+            _logger.WriteLine($"[{_modConfig.ModId}] ERROR: Unable to get IScanManager?", Color.Red);
+            return;
+        }
 
-        // Find function that sets the text for a ui component
-        Project.Scans.AddScanHook(nameof(Text__SetText), (addr, hooks) =>
-            WRAPPER_Text__SetText = _hooks!.CreateWrapper<Text__SetText>(addr, out _));
-        Project.Scans.AddScanHook(nameof(Text__SetTextArgument), (addr, hooks) =>
-            WRAPPER_Text__SetTextArgument = _hooks!.CreateWrapper<Text__SetTextArgument>(addr, out _));
-        Project.Scans.AddScanHook(nameof(UnkComponentSetImage), (addr, hooks) =>
-            WRAPPER_UnkComponentSetImage = _hooks!.CreateWrapper<UnkComponentSetImage>(addr, out _));
+        WeakReference<IUserDefinedParams> userDefinedParamsRef = _modLoader.GetController<IUserDefinedParams>();
+        if (!userDefinedParamsRef.TryGetTarget(out IUserDefinedParams? userDefinedParams))
+        {
+            _logger.WriteLine($"[{_modConfig.ModId}] ERROR: Unable to get IUserDefinedParams?", Color.Red);
+            return;
+        }
+
+        string? signatureGroup = "";
+        if (!userDefinedParams.IsEndlessRagnarok())
+        {
+            signatureGroup = "granblue_fantasy_relink_v1.3";
+        }
+        else
+        {
+            var version = userDefinedParams.GetGameVersion();
+            if (version == GameVersion.RelinkEndlessRagnarok_Demo)
+                signatureGroup = "granblue_fantasy_relink_er_demo";
+        }
+
+        string signaturesFolder = Path.Combine(_modLoader.GetDirectoryForModId(_modConfig.ModId), "Signatures");
+        scanManager.InitializeScans(signaturesFolder, _modConfig.ModId);
+
+        _toastSystem = new ToastSystem(scanManager, _hooks, userDefinedParams);
+        _toastSystem.SetupHooks(signatureGroup);
+        _toastCopiedToClipboard = _toastSystem.Register("Session ID copied to clipboard.");
 
         // Install a asmhook to the call that sets the text for the session id's text component
-        Project.Scans.AddScanHook("SessionId_SetText_Call", (addr, hooks) => 
+        scanManager.AddScan("SessionId_SetText_Call", signatureGroup, (addr) => 
         {
             string[] initialFunction =
             {
                 $"use64",
-                $"{Utilities.PushCallerRegisters}",
+                $"{HookUtils.PushCallerRegistersX64}",
                 "sub rsp, 0x20",
                 $"{_hooks!.Utilities.GetAbsoluteCallMnemonics(SetSessionIdTextComponent_Override, out RW_SetSessionIdTextComponent)}",
                 "add rsp, 0x20",
-                $"{Utilities.PopCallerRegisters}",
+                $"{HookUtils.PopCallerRegistersX64}",
             };
-            ASMHOOK_SetSessionIdToTextComponent = _hooks!.CreateAsmHook(initialFunction, addr, AsmHookBehaviour.ExecuteFirst).Activate();
+            ASMHOOK_SetSessionIdToTextComponent = _hooks!.CreateAsmHook(initialFunction, addr, new AsmHookOptions()
+            {
+                Behaviour = AsmHookBehaviour.ExecuteFirst,
+                PreferRelativeJump = true, // <- This is the only way I could make it work in Endless Ragnarok
+                MaxOpcodeSize = 5,         // <- combined with this
+            }).Activate();
+
+            // ^ Mainly what would happen is that the game tries to execute an instruction at addr+6 rather than +7, which could just be a random instruction
+            // since it reads an instruction out of part of an address that changes
+            // For some even more strange reason, no breakpoints before addr in IDA would hit
         });
     }
 
@@ -135,9 +149,10 @@ public unsafe class Mod : ModBase // <= Do not Remove.
         string str = Marshal.PtrToStringAnsi(stringWrapper->StringPtr, (int)stringWrapper->Length);
         if (str != "**** **** **** ****")
         {
+            _logger.WriteLine($"[{_modConfig.ModId}] Session Id copied to clipboard: {str}", Color.LightGreen);
             ClipboardService.SetText(str);
 
-            _toastSystem.Push((int)CopiedToClipboard_MessageId);
+            _toastSystem.Push((int)_toastCopiedToClipboard);
         }
     }
 
@@ -157,13 +172,6 @@ public unsafe class Mod : ModBase // <= Do not Remove.
     public Mod() { }
 #pragma warning restore CS8618
     #endregion
-}
-
-[StructLayout(LayoutKind.Explicit)]
-public struct ToastSystemMaybe
-{
-    [FieldOffset(0x258)]
-    public nint UIToastsUnk;
 }
 
 public struct GameString

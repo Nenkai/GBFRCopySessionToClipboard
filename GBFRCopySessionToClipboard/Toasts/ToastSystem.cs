@@ -1,11 +1,13 @@
-﻿using Reloaded.Hooks.Definitions;
+﻿using gbfrelink.utility.manager.Interfaces;
+
+using NenTools.Reloaded.ScanManager.Interfaces;
+
+using Reloaded.Hooks.Definitions;
 using Reloaded.Hooks.Definitions.Enums;
 using Reloaded.Memory.Interfaces;
 using Reloaded.Memory.Pointers;
 using Reloaded.Memory.SigScan.ReloadedII.Interfaces;
 using Reloaded.Mod.Interfaces;
-
-using RyoTune.Reloaded;
 
 using System;
 using System.Collections.Generic;
@@ -15,10 +17,14 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace GBFRCopySessionToClipboard;
+namespace GBFRCopySessionToClipboard.Toasts;
 
 public unsafe class ToastSystem
 {
+    private readonly IScanManager _scanManager;
+    private readonly IReloadedHooks _hooks;
+    private readonly IUserDefinedParams _userParams;
+
     public delegate int /*ui::component::*/ControllerInformationToast__SetBackground(ControllerInformationToast* @this, nint a2, nint a3, nint a4);
     private ControllerInformationToast__SetBackground WRAPPER_ControllerInformationToast__SetBackground;
 
@@ -28,25 +34,69 @@ public unsafe class ToastSystem
     public delegate void UIToasts_AddEvent5(nint @this, ToastMessageType message, byte unkFlag);
     private static UIToasts_AddEvent5 WRAPPER_UIToasts_AddEvent5;
 
-    private ToastSystemMaybe* ToastSystemMaybePtrAddr;
+    public delegate void UIObject__SetUpdateState(nint @this, byte state);
+    public static UIObject__SetUpdateState WRAPPER_UIObject__SetUpdateState;
+
+    public unsafe delegate void /*ui::component::*/Text__SetText(nint a1, GameString* str, uint unkHash, int unk);
+    public static Text__SetText WRAPPER_Text__SetText;
+
+    public delegate void /*ui::component::*/Text__SetTextArgument(nint @this, uint argumentIndex, nint textPtr);
+    public static Text__SetTextArgument WRAPPER_Text__SetTextArgument;
+
+    public delegate void UnkComponentSetImage(nint @this, uint unk, uint index, byte a4);
+    public static UnkComponentSetImage WRAPPER_UnkComponentSetImage;
+
+    private nint ToastSystemMaybePtrAddr;
+    private static nint UpdateCounterPointer;
+    private static nint UnkUiPointerAccess;
 
     public Dictionary<ToastMessageType, string> _messages = [];
 
-    public void SetupHooks()
+    public ToastSystem(IScanManager scanManager, IReloadedHooks hooks, IUserDefinedParams userParams)
+    {
+        _scanManager = scanManager;
+        _hooks = hooks;
+        _userParams = userParams;
+    }
+
+    public void SetupHooks(string? signatureGroup)
     {
         // Find toast system
-        Project.Scans.AddScan("ToastSystemMaybePtrAddrAccess", (addr) =>
-            ToastSystemMaybePtrAddr = (ToastSystemMaybe*)(addr + (*(int*)(addr + 3)) + 7)); // mov rax, cs:g_ToastSystemMaybe
+        _scanManager.AddScan("ToastSystemMaybePtrAddrAccess", signatureGroup, (addr) =>
+            ToastSystemMaybePtrAddr = HookUtils.GetAbsoluteAddressFromRelative(addr + 3)); // mov rax, cs:g_ToastSystemMaybe
 
         // Find function that adds a toast
-        Project.Scans.AddScanHook(nameof(UIToasts_AddEvent5), (addr, hooks) =>
-            WRAPPER_UIToasts_AddEvent5 = hooks!.CreateWrapper<UIToasts_AddEvent5>(addr, out _));
+        _scanManager.AddScan(nameof(UIToasts_AddEvent5), signatureGroup, (addr) =>
+            WRAPPER_UIToasts_AddEvent5 = _hooks!.CreateWrapper<UIToasts_AddEvent5>(addr, out _));
 
-        Project.Scans.AddScanHook(nameof(ControllerInformationToast__SetBackground), (addr, hooks) =>
-            WRAPPER_ControllerInformationToast__SetBackground = hooks!.CreateWrapper<ControllerInformationToast__SetBackground>(addr, out _));
+        _scanManager.AddScan(nameof(ControllerInformationToast__SetBackground), signatureGroup, (addr) =>
+            WRAPPER_ControllerInformationToast__SetBackground = _hooks!.CreateWrapper<ControllerInformationToast__SetBackground>(addr, out _));
 
-        Project.Scans.AddScanHook(nameof(ControllerInformationToast__ProcessMessage), (addr, hooks) =>
-            HOOK_ControllerInformationToast_ProcessMessage = hooks!.CreateHook<ControllerInformationToast__ProcessMessage>(ProcessMessageImpl, addr).Activate());
+        _scanManager.AddScan(nameof(ControllerInformationToast__ProcessMessage), signatureGroup, (addr) =>
+            HOOK_ControllerInformationToast_ProcessMessage = _hooks!.CreateHook<ControllerInformationToast__ProcessMessage>(ProcessMessageImpl, addr).Activate());
+
+        // Find function that sets the text for a ui component
+        _scanManager.AddScan(nameof(Text__SetText), signatureGroup, (addr) =>
+            WRAPPER_Text__SetText = _hooks!.CreateWrapper<Text__SetText>(addr, out _));
+        _scanManager.AddScan(nameof(Text__SetTextArgument), signatureGroup, (addr) =>
+            WRAPPER_Text__SetTextArgument = _hooks!.CreateWrapper<Text__SetTextArgument>(addr, out _));
+
+        _scanManager.AddScan(nameof(UnkComponentSetImage), signatureGroup, (addr) =>
+            WRAPPER_UnkComponentSetImage = _hooks!.CreateWrapper<UnkComponentSetImage>(addr, out _));
+
+        if (_userParams.IsEndlessRagnarok())
+        {
+            _scanManager.AddScan(nameof(UIObject__SetUpdateState), signatureGroup, (addr) =>
+                WRAPPER_UIObject__SetUpdateState = _hooks!.CreateWrapper<UIObject__SetUpdateState>(addr, out _));
+        }
+        else
+        {
+            _scanManager.AddScan("UpdateCounterPointerWrite", signatureGroup, (addr) =>
+                UpdateCounterPointer = HookUtils.GetAbsoluteAddressFromRelative(addr + 4)); // lock inc cs:g_UpdateNumber
+
+            _scanManager.AddScan("UnkUiPointerAccess", signatureGroup, (addr) =>
+                UnkUiPointerAccess = HookUtils.GetAbsoluteAddressFromRelative(addr + 3));   // mov cs:g_qword_7FF720A907E8, rax
+        }
     }
 
 
@@ -54,7 +104,7 @@ public unsafe class ToastSystem
     {
         ToastMessageType type;
         do
-            type = (ToastMessageType)Random.Shared.Next((int)1000, int.MaxValue);
+            type = (ToastMessageType)Random.Shared.Next(1000, int.MaxValue);
         while (_messages.ContainsKey(type));
 
         _messages.Add(type, str);
@@ -63,8 +113,9 @@ public unsafe class ToastSystem
 
     public void Push(int id)
     {
-        ToastSystemMaybe* toastSystemPtr = *(ToastSystemMaybe**)ToastSystemMaybePtrAddr;
-        WRAPPER_UIToasts_AddEvent5(toastSystemPtr->UIToastsUnk, (ToastMessageType)id, 0);
+        nint* toastSystemPtr = *(nint**)ToastSystemMaybePtrAddr;
+        nint unkObjectOffset = _userParams.IsEndlessRagnarok() ? 0x310 : 0x258;
+        WRAPPER_UIToasts_AddEvent5(*(nint*)((nint)toastSystemPtr + unkObjectOffset), (ToastMessageType)id, 0);
     }
 
     private int /*ui::component::ControllerInformationToast::*/ProcessMessageImpl(ControllerInformationToast* @this, ToastMessage* message)
@@ -76,6 +127,12 @@ public unsafe class ToastSystem
 
             @this->dword178 = 33;
 
+            if (_userParams.IsEndlessRagnarok())
+            {
+                @this->dword190 = 120000;
+                @this->dword198 = 120002;
+            }
+
             nint it = @this->InfoTexts.begin;
             while (it != @this->InfoTexts.end)
             {
@@ -86,7 +143,7 @@ public unsafe class ToastSystem
                     fixed (byte* bytesPtr = bytes)
                     {
                         var str = new GameString((nint)bytesPtr, (uint)bytes.Length);
-                        Mod.WRAPPER_Text__SetText(component, &str, 0x887AE0B0, -1);
+                        WRAPPER_Text__SetText(component, &str, 0x887AE0B0, -1);
                     }
                 }
 
@@ -115,33 +172,13 @@ public unsafe class ToastSystem
             // 6 = time (pie) (red)
             // 7 = photo checked
             // 8 = photo cross
-            Mod.WRAPPER_UnkComponentSetImage(@this->ToastIcon, 0, 2, 0);
+            nint toastIconOffset = _userParams.IsEndlessRagnarok() ? 0x2E0 : 0x2C8;
+            WRAPPER_UnkComponentSetImage(*(nint*)((nint)@this + toastIconOffset), 0, 2, 0);
 
             if (@this->Object0x10 == nint.Zero)
                 return 0;
 
-            nint obj = @this->Object0x10;
-            if (*(byte*)(obj + 0x20C) != 1)
-            {
-                *(byte*)(obj + 0x20C) = 1;
-
-                if (*(int*)(obj + 0x204) != *(int*)Mod.UpdateCounterPointer)
-                {
-                    byte prev = *(byte*)(obj + 0x20D);
-                    *(byte*)(obj + 0x20D) = (byte)(prev ^ 1);
-                    if (prev != 0)
-                        Interlocked.Decrement(ref ((UnkUiStruct*)*(nint*)Mod.UnkUiPointerAccess)->Unk_0x418);
-                    else
-                        Interlocked.Increment(ref ((UnkUiStruct*)*(nint*)Mod.UnkUiPointerAccess)->Unk_0x418);
-                }
-                else
-                {
-                    *(int*)(obj + 0x204) = *(int*)Mod.UpdateCounterPointer;
-                    *(byte*)(obj + 0x20D) = 1;
-
-                    Interlocked.Increment(ref ((UnkUiStruct*)*(nint*)Mod.UnkUiPointerAccess)->Unk_0x418);
-                }
-            }
+            DoUpdateCounterThing(@this);
 
             @this->dword1C4 = 1;
             @this->MainMessageType = message->MainType;
@@ -153,6 +190,40 @@ public unsafe class ToastSystem
         }
 
         return HOOK_ControllerInformationToast_ProcessMessage.OriginalFunction(@this, message);
+    }
+
+    private void DoUpdateCounterThing(ControllerInformationToast* @this)
+    {
+        if (_userParams.IsEndlessRagnarok())
+        {
+            WRAPPER_UIObject__SetUpdateState(@this->Object0x10, 1);
+        }
+        else
+        {
+            // This is inlined in older versions, so we gotta replicate it...
+            nint obj = @this->Object0x10;
+            if (*(byte*)(obj + 0x20C) != 1)
+            {
+                *(byte*)(obj + 0x20C) = 1;
+
+                if (*(int*)(obj + 0x204) != *(int*)UpdateCounterPointer)
+                {
+                    byte prev = *(byte*)(obj + 0x20D);
+                    *(byte*)(obj + 0x20D) = (byte)(prev ^ 1);
+                    if (prev != 0)
+                        Interlocked.Decrement(ref ((UnkUiStruct*)*(nint*)UnkUiPointerAccess)->Unk_0x418);
+                    else
+                        Interlocked.Increment(ref ((UnkUiStruct*)*(nint*)UnkUiPointerAccess)->Unk_0x418);
+                }
+                else
+                {
+                    *(int*)(obj + 0x204) = *(int*)UpdateCounterPointer;
+                    *(byte*)(obj + 0x20D) = 1;
+
+                    Interlocked.Increment(ref ((UnkUiStruct*)*(nint*)UnkUiPointerAccess)->Unk_0x418);
+                }
+            }
+        }
     }
 }
 
@@ -195,7 +266,8 @@ public enum ToastMessageType : int
     UNK_38 = 38,                         // Custom?
 }
 
-public unsafe struct ToastMessage
+// 1.3.1
+public struct ToastMessage
 {
     public int MainType;
     public ToastMessageType SubType;
@@ -227,6 +299,7 @@ public unsafe struct ToastMessage
     public int field_B0;
 };
 
+// 1.3.1
 public unsafe struct ControllerInformationToast
 {
     public fixed byte gap0[16];
@@ -260,8 +333,8 @@ public unsafe struct ControllerInformationToast
     public ObjectList InfoTexts;
     public nint qword220;
     public nint qword228;
-    public fixed byte gap230[152];
-    public nint ToastIcon;
+    public fixed byte gap230[0x98];
+    public nint ToastIcon; // @ 0x2C8
     public fixed byte gap2D0[72];
     public int dword318;
 };

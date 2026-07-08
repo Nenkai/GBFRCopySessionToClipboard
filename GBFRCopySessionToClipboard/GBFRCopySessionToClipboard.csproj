@@ -36,12 +36,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="gbfrelink.utility.manager.Interfaces" Version="1.1.0" />
+    <PackageReference Include="NenTools.Reloaded.ScanManager.Interfaces" Version="1.0.0" />
     <PackageReference Include="Reloaded.Memory" Version="9.4.3" />
     <PackageReference Include="Reloaded.Memory.Sigscan" Version="3.1.8" />
     <PackageReference Include="Reloaded.Memory.SigScan.ReloadedII.Interfaces" Version="1.2.0" />
     <PackageReference Include="Reloaded.Mod.Interfaces" Version="2.5.0" />
     <PackageReference Include="Reloaded.SharedLib.Hooks" Version="1.9.0" />
-    <PackageReference Include="RyoTune.Reloaded" Version="4.2.1" />
     <PackageReference Include="TextCopy" Version="6.2.1" />
   </ItemGroup>
 
@@ -49,9 +50,16 @@
     <None Update="Preview.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Update="Project\gbfr.qol.copysessiontoclipboard\scans.ini">
+    <None Update="Signatures\granblue_fantasy_relink_er_demo.ini">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Signatures\granblue_fantasy_relink_v1.3.ini">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="Signatures\" />
   </ItemGroup>
 
 </Project>
