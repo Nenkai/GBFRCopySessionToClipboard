@@ -25,11 +25,6 @@ namespace GBFRCopySessionToClipboard.Template
         public ILogger Logger { get; set; } = null!;
 
         /// <summary>
-        /// Provides access to this mod's configuration.
-        /// </summary>
-        public Config Configuration { get; set; } = null!;
-
-        /// <summary>
         /// Configuration of this mod.
         /// </summary>
         public IModConfig ModConfig { get; set; } = null!;

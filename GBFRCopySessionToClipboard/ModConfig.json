@@ -2,7 +2,7 @@
   "ModId": "gbfr.qol.copysessiontoclipboard",
   "ModName": "Auto-copy Session Id to Clipboard",
   "ModAuthor": "Nenkai",
-  "ModVersion": "1.1.0",
+  "ModVersion": "1.1.2",
   "ModDescription": "Auto-copy session id to clipboard on reveal in session settings.",
   "ModDll": "GBFRCopySessionToClipboard.dll",
   "ModIcon": "Preview.png",
@@ -55,5 +55,5 @@
     "granblue_fantasy_relink.exe",
     "granblue_fantasy_relink_endless_ragnarok_demo.exe"
   ],
-  "ProjectUrl": ""
+  "ProjectUrl": "https://github.com/Nenkai/GBFRCopySessionToClipboard"
 }

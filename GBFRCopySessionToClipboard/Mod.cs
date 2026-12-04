@@ -49,11 +49,6 @@ public unsafe class Mod : ModBase // <= Do not Remove.
     private readonly IMod _owner;
 
     /// <summary>
-    /// Provides access to this mod's configuration.
-    /// </summary>
-    private Config _configuration;
-
-    /// <summary>
     /// The configuration of the currently executing mod.
     /// </summary>
     private readonly IModConfig _modConfig;
@@ -72,7 +67,6 @@ public unsafe class Mod : ModBase // <= Do not Remove.
         _hooks = context.Hooks;
         _logger = context.Logger;
         _owner = context.Owner;
-        _configuration = context.Configuration;
         _modConfig = context.ModConfig;
 
 #if DEBUG
@@ -101,15 +95,19 @@ public unsafe class Mod : ModBase // <= Do not Remove.
         }
 
         string? signatureGroup = "";
-        if (!userDefinedParams.IsEndlessRagnarok())
+        if (userDefinedParams.ApplicationVersion >= Version.Parse("2.1.1"))
+        {
+            signatureGroup = "granblue_fantasy_relink_er_v2.1.1";
+        }
+        else if (!userDefinedParams.IsEndlessRagnarok())
         {
             signatureGroup = "granblue_fantasy_relink_v1.3";
         }
         else
         {
             var version = userDefinedParams.GetGameVersion();
-            if (version == GameVersion.RelinkEndlessRagnarok_Demo)
-                signatureGroup = "granblue_fantasy_relink_er_demo";
+            if (version == GameVersion.RelinkEndlessRagnarok_Demo || version == GameVersion.RelinkEndlessRagnarok)
+                signatureGroup = "granblue_fantasy_relink_er";
         }
 
         string signaturesFolder = Path.Combine(_modLoader.GetDirectoryForModId(_modConfig.ModId), "Signatures");
@@ -156,16 +154,6 @@ public unsafe class Mod : ModBase // <= Do not Remove.
         }
     }
 
-    #region Standard Overrides
-    public override void ConfigurationUpdated(Config configuration)
-    {
-        // Apply settings from configuration.
-        // ... your code here.
-        _configuration = configuration;
-        _logger.WriteLine($"[{_modConfig.ModId}] Config Updated: Applying");
-    }
-
-    #endregion
 
     #region For Exports, Serialization etc.
 #pragma warning disable CS8618 // Non-nullable field must contain a non-null value when exiting constructor. Consider declaring as nullable.

@@ -59,11 +59,5 @@
                 B. Re-activate hooks. (Reloaded.Hooks Supports This!)
             */
         }
-
-        public virtual void ConfigurationUpdated(Config configuration)
-        {
-            // Apply settings from configuration.
-            // ... your code here.
-        }
     }
 }
